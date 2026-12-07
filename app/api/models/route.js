@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { extractApiCapabilities } from "@/lib/model-capabilities";
 
 export const dynamic = "force-dynamic";
 
@@ -77,10 +78,22 @@ export async function GET(req) {
   const data = await res.json();
   // Normalisasi: sebagian provider return array, sebagian { data: [] }
   const list = Array.isArray(data) ? data : data.data || [];
-  const models = list
-    .map((m) => (typeof m === "string" ? m : m.id))
-    .filter(Boolean)
-    .sort((a, b) => a.localeCompare(b));
+  const modelDetails = {};
+  const idSet = new Set();
 
-  return NextResponse.json({ models, provider });
+  for (const item of list) {
+    const id = typeof item === "string" ? item : item?.id;
+    if (!id) continue;
+    idSet.add(id);
+    if (typeof item === "object") {
+      const caps = extractApiCapabilities(item);
+      if (caps.contextWindow != null || caps.vision != null) {
+        modelDetails[id] = caps;
+      }
+    }
+  }
+
+  const models = Array.from(idSet).sort((a, b) => a.localeCompare(b));
+
+  return NextResponse.json({ models, modelDetails, provider });
 }

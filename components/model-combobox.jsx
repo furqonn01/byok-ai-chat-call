@@ -1,6 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import {
+  resolveModelCapabilities,
+  formatContextWindow,
+} from "@/lib/model-capabilities";
 
 /**
  * Combobox model: input teks (bebas ketik) + panel glass berisi daftar model
@@ -10,6 +14,7 @@ export default function ModelCombobox({
   value,
   onChange,
   options = [],
+  modelMeta = {},
   placeholder = "gpt-4o-mini",
 }) {
   const [open, setOpen] = useState(false);
@@ -123,6 +128,10 @@ export default function ModelCombobox({
         <div className="ios-select-panel" role="listbox" id={id} ref={listRef}>
           {filtered.slice(0, 200).map((m, i) => {
             const isSelected = m === value;
+            const caps = resolveModelCapabilities(m, modelMeta);
+            const ctxLabel = caps.contextWindow
+              ? formatContextWindow(caps.contextWindow)
+              : null;
             return (
               <button
                 key={m}
@@ -138,6 +147,18 @@ export default function ModelCombobox({
                 }}
               >
                 <span>{m}</span>
+                {(ctxLabel || caps.vision === true) && (
+                  <span className="model-opt-meta">
+                    {caps.vision === true && (
+                      <i
+                        className="bi bi-eye"
+                        title="Mendukung Vision"
+                        aria-label="Vision"
+                      />
+                    )}
+                    {ctxLabel && <span>{ctxLabel}</span>}
+                  </span>
+                )}
                 {isSelected && (
                   <svg className="check" viewBox="0 0 16 16" aria-hidden="true">
                     <path

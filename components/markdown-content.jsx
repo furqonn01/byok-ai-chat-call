@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment } from "react";
+import { stripThinking } from "@/lib/strip-markdown";
 
 const INLINE_RE =
   /(`[^`]+`|\[[^\]]+\]\((?:https?:\/\/[^\s)]+|mailto:[^\s)]+)\)|\*\*\*[^*]+?\*\*\*|\*\*[^\n]+?\*\*|__[^_\n]+?__|~~[^~\n]+?~~|\*(?!\s)[^*\n]+?(?<!\s)\*)/g;
@@ -150,9 +151,18 @@ function renderTextBlocks(segment, keyPrefix, isLastSegment, streaming) {
 }
 
 export default function MarkdownContent({ text = "", streaming = false }) {
-  const normalized = String(text || "").replace(/\r\n/g, "\n");
+  const raw = String(text || "").replace(/\r\n/g, "\n");
+  const normalized = stripThinking(raw);
 
   if (!normalized) {
+    if (streaming && /<(think|thought|reasoning)>/i.test(raw)) {
+      return (
+        <div className="md-content">
+          <span className="thinking-indicator">Sedang berpikir…</span>
+          <span className="stream-cursor" />
+        </div>
+      );
+    }
     return (
       <div className="md-content">
         {streaming && <span className="stream-cursor" />}

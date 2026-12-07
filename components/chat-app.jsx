@@ -20,6 +20,13 @@ import ModelCombobox from "./model-combobox";
 import MarkdownContent from "./markdown-content";
 import { TTS_LANGS, STT_LANGS } from "@/lib/speech-langs";
 import { prefetchWhisper } from "@/lib/whisper-client";
+import { stripThinking } from "@/lib/strip-markdown";
+import {
+  resolveModelCapabilities,
+  formatContextWindow,
+  estimateHistoryTokens,
+  trimHistoryToContext,
+} from "@/lib/model-capabilities";
 
 const PROVIDERS = [
   { id: "openai", label: "OpenAI" },
@@ -65,6 +72,7 @@ export function ChatApp() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [modelList, setModelList] = useState([]);
+  const [modelMeta, setModelMeta] = useState({});
   const [modelLoading, setModelLoading] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [rateOpen, setRateOpen] = useState(false);
@@ -106,6 +114,16 @@ export function ChatApp() {
         cached = [];
       }
       if (Array.isArray(cached) && cached.length) setModelList(cached);
+      try {
+        const cachedMeta = JSON.parse(
+          localStorage.getItem("sharkie-model-meta") || "{}"
+        );
+        if (cachedMeta && typeof cachedMeta === "object") {
+          setModelMeta(cachedMeta);
+        }
+      } catch {
+        /* ignore */
+      }
       setLoaded(true);
     })();
 
@@ -161,6 +179,11 @@ export function ChatApp() {
   // Auto scroll ke bawah
   const activeConversation = conversations.find((c) => c.id === activeId);
   const messages = activeConversation?.messages || [];
+  const modelCaps = resolveModelCapabilities(settings.model, modelMeta);
+  const estimatedTokens = estimateHistoryTokens(messages, settings.systemPrompt);
+  const contextUsageRatio = modelCaps.contextWindow
+    ? estimatedTokens / modelCaps.contextWindow
+    : 0;
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -170,8 +193,10 @@ export function ChatApp() {
     // Ganti provider: reset model ke default & buang cache daftar model lama
     if (patch.provider) {
       setModelList([]);
+      setModelMeta({});
       try {
         localStorage.removeItem("sharkie-models");
+        localStorage.removeItem("sharkie-model-meta");
       } catch {
         /* ignore */
       }
@@ -208,9 +233,14 @@ export function ChatApp() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Gagal ambil model");
       setModelList(data.models);
+      setModelMeta(data.modelDetails || {});
       // Cache lintas-refresh supaya dropdown tidak kosong setelah reload
       try {
         localStorage.setItem("sharkie-models", JSON.stringify(data.models));
+        localStorage.setItem(
+          "sharkie-model-meta",
+          JSON.stringify(data.modelDetails || {})
+        );
       } catch {
         /* storage penuh / private mode */
       }
@@ -238,13 +268,15 @@ export function ChatApp() {
     return msgs
       .filter((m) => m.role !== "error" && (m.content?.trim() || m.images?.length))
       .map((m) => {
+        const textContent =
+          m.role === "assistant" ? stripThinking(m.content) : m.content;
         if (!m.images?.length) {
-          return { role: m.role, content: m.content };
+          return { role: m.role, content: textContent };
         }
         return {
           role: m.role,
           content: [
-            ...(m.content?.trim() ? [{ type: "text", text: m.content }] : []),
+            ...(textContent?.trim() ? [{ type: "text", text: textContent }] : []),
             ...m.images.map((src) => ({
               type: "image_url",
               image_url: { url: src },
@@ -321,6 +353,7 @@ export function ChatApp() {
       }
     }
 
+    const cleaned = stripThinking(full);
     setConversations((prev) =>
       prev.map((c) =>
         c.id === conversationId
@@ -328,13 +361,13 @@ export function ChatApp() {
               ...c,
               messages: [
                 ...c.messages.slice(0, -1),
-                { role: "assistant", content: full || "(respon kosong)" },
+                { role: "assistant", content: cleaned || "(respon kosong)" },
               ],
             }
           : c
       )
     );
-    return full;
+    return cleaned;
   }, [settings]);
 
   // Kirim pesan dengan streaming SSE
@@ -391,10 +424,13 @@ export function ChatApp() {
       const baseConv = isNew
         ? { messages: [newUserMsg] }
         : conversations.find((c) => c.id === conversationId);
-      const apiMessages = [
-        { role: "system", content: settings.systemPrompt },
-        ...getHistoryBase(baseConv, newUserMsg),
-      ];
+      const apiMessages = trimHistoryToContext(
+        [
+          { role: "system", content: settings.systemPrompt },
+          ...getHistoryBase(baseConv, newUserMsg),
+        ],
+        modelCaps.contextWindow
+      );
 
       try {
         const reply = await streamSend(conversationId, apiMessages);
@@ -737,7 +773,59 @@ export function ChatApp() {
               value={settings.model}
               onChange={(v) => updateSettings({ model: v })}
               options={modelList}
+              modelMeta={modelMeta}
             />
+            <div className="model-caps" aria-label="Kapabilitas model">
+              <span
+                className={`cap-badge ${
+                  contextUsageRatio > 0.8
+                    ? "warn"
+                    : modelCaps.contextWindow
+                      ? "ok"
+                      : "muted"
+                }`}
+                title={
+                  modelCaps.source === "api"
+                    ? "Terdeteksi otomatis dari API provider"
+                    : modelCaps.source === "inferred"
+                      ? "Terdeteksi otomatis dari nama model"
+                      : "Batas context tidak diketahui"
+                }
+              >
+                <i className="bi bi-layers" aria-hidden="true" />
+                {modelCaps.contextWindow
+                  ? messages.length > 0
+                    ? `${formatContextWindow(estimatedTokens)} / ${formatContextWindow(modelCaps.contextWindow)}`
+                    : `Context ${formatContextWindow(modelCaps.contextWindow)}`
+                  : "Context Auto"}
+              </span>
+              <span
+                className={`cap-badge ${
+                  modelCaps.vision === true
+                    ? "ok"
+                    : modelCaps.vision === false
+                      ? "muted"
+                      : "muted"
+                }`}
+                title={
+                  modelCaps.vision === true
+                    ? "Model mendukung input gambar (Vision)"
+                    : modelCaps.vision === false
+                      ? "Model hanya mendukung teks"
+                      : "Dukungan vision belum diketahui"
+                }
+              >
+                <i
+                  className={`bi ${modelCaps.vision === false ? "bi-eye-slash" : "bi-eye"}`}
+                  aria-hidden="true"
+                />
+                {modelCaps.vision === true
+                  ? "Vision"
+                  : modelCaps.vision === false
+                    ? "Text only"
+                    : "Vision Auto"}
+              </span>
+            </div>
             <button
               className="btn small"
               disabled={modelLoading || !settings.apiKey}
@@ -982,6 +1070,19 @@ export function ChatApp() {
 
           {attachedImages.length > 0 && (
             <div className="attached-images">
+              {modelCaps.vision === false && (
+                <div className="vision-warn">
+                  <i className="bi bi-exclamation-triangle" aria-hidden="true" />
+                  <span>Model ini tidak mendukung gambar (Vision).</span>
+                  <button
+                    type="button"
+                    className="btn small"
+                    onClick={() => setAttachedImages([])}
+                  >
+                    Hapus
+                  </button>
+                </div>
+              )}
               {attachedImages.map((src, i) => (
                 <img
                   key={i}
@@ -1007,7 +1108,12 @@ export function ChatApp() {
           <div className="composer">
             <button
               className="icon-btn"
-              title="Lampirkan gambar (vision)"
+              disabled={modelCaps.vision === false}
+              title={
+                modelCaps.vision === false
+                  ? "Model ini tidak mendukung gambar (Vision)"
+                  : "Lampirkan gambar (vision)"
+              }
               onClick={() => fileInputRef.current?.click()}
             >
               <i className="bi bi-image" aria-hidden="true" />
