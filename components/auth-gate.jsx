@@ -111,7 +111,7 @@ export default function AuthGate() {
               type="text"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="frqnnugroho"
+              placeholder="Masukkan username"
               autoComplete="username"
               required
               autoFocus
