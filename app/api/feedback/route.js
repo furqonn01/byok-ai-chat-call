@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { insertFeedback, listFeedback } from "@/lib/feedback-db";
+import { requireAuth, verifySameOrigin } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,12 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req) {
   try {
+    if (!verifySameOrigin(req)) {
+      return NextResponse.json({ error: "Origin tidak diizinkan." }, { status: 403 });
+    }
+    const { errorResponse } = requireAuth(req);
+    if (errorResponse) return errorResponse;
+
     const body = await req.json();
     const { text, email, rating, type = "feedback" } = body;
 
@@ -44,8 +51,10 @@ export async function POST(req) {
 /**
  * GET /api/feedback — lihat semua umpan balik (untuk admin/dev).
  */
-export async function GET() {
+export async function GET(req) {
   try {
+    const { errorResponse } = requireAuth(req);
+    if (errorResponse) return errorResponse;
     return NextResponse.json({ feedbacks: listFeedback() });
   } catch (e) {
     return NextResponse.json({ error: e.message }, { status: 500 });

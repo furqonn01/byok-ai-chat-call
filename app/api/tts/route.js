@@ -8,6 +8,8 @@
  * Fallback client: bila route ini gagal, hook memakai Web Speech API.
  */
 
+import { requireAuth } from "@/lib/auth";
+
 export const dynamic = "force-dynamic";
 
 const MAX_CHARS = 190; // aman di bawah batas 200
@@ -52,6 +54,9 @@ async function fetchChunk(text, lang) {
 }
 
 export async function GET(req) {
+  const { errorResponse } = requireAuth(req);
+  if (errorResponse) return errorResponse;
+
   const { searchParams } = new URL(req.url);
   const text = (searchParams.get("text") || "").trim();
   const lang = searchParams.get("lang") || "id";

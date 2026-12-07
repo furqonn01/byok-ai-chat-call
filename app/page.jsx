@@ -1,5 +1,5 @@
-import { ChatApp } from "@/components/chat-app";
+import AuthGate from "@/components/auth-gate";
 
 export default function Home() {
-  return <ChatApp />;
+  return <AuthGate />;
 }

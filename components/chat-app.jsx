@@ -27,6 +27,7 @@ import {
   estimateHistoryTokens,
   trimHistoryToContext,
 } from "@/lib/model-capabilities";
+import { compressImageFile } from "@/lib/image-utils";
 
 const PROVIDERS = [
   { id: "openai", label: "OpenAI" },
@@ -57,7 +58,7 @@ const DEFAULT_SETTINGS = {
   systemPrompt: "Kamu asisten yang membantu, jawaban singkat dan jelas.",
 };
 
-export function ChatApp() {
+export function ChatApp({ user, onLogout } = {}) {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [conversations, setConversations] = useState([]);
   const [activeId, setActiveId] = useState(null);
@@ -134,8 +135,8 @@ export function ChatApp() {
     idle(() => prefetchWhisper());
   }, []);
 
-  // Persist ke IndexedDB
-  usePersistence({ conversations, settings, loaded });
+  // Persist ke IndexedDB (ditunda saat streaming, debounce ringan)
+  usePersistence({ conversations, settings, loaded, streaming });
 
   const {
     listening,
@@ -219,17 +220,20 @@ export function ChatApp() {
     setError(null);
   }, [stopSTT, cancelSpeech]);
 
-  // Ambil daftar model dari provider
+  // Ambil daftar model dari provider (via POST agar API key tidak masuk URL log)
   const fetchModels = useCallback(async () => {
     if (!settings.apiKey) return;
     setModelLoading(true);
     try {
-      const q = new URLSearchParams({
-        provider: settings.provider,
-        apiKey: settings.apiKey,
-        ...(settings.baseUrl ? { baseUrl: settings.baseUrl } : {}),
+      const res = await fetch("/api/models", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: settings.provider,
+          apiKey: settings.apiKey,
+          ...(settings.baseUrl ? { baseUrl: settings.baseUrl } : {}),
+        }),
       });
-      const res = await fetch(`/api/models?${q}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Gagal ambil model");
       setModelList(data.models);
@@ -392,6 +396,7 @@ export function ChatApp() {
             id: conversationId,
             title: content.slice(0, 40) || "Chat baru",
             date: today,
+            updatedAt: Date.now(),
             messages: [newUserMsg],
           },
           ...prev,
@@ -401,7 +406,12 @@ export function ChatApp() {
         setConversations((prev) =>
           prev.map((c) =>
             c.id === conversationId
-              ? { ...c, date: today, messages: [...c.messages, newUserMsg] }
+              ? {
+                  ...c,
+                  date: today,
+                  updatedAt: Date.now(),
+                  messages: [...c.messages, newUserMsg],
+                }
               : c
           )
         );
@@ -595,19 +605,33 @@ export function ChatApp() {
     }
   };
 
+  const attachCompressedFiles = async (files) => {
+    if (!files.length) return;
+    try {
+      const urls = await Promise.all(files.map((f) => compressImageFile(f)));
+      setAttachedImages((prev) => [...prev, ...urls]);
+    } catch (err) {
+      setError(err.message || "Gagal memproses gambar.");
+    }
+  };
+
   const onFile = (e) => {
     const files = Array.from(e.target.files || []);
-    Promise.all(
-      files.map(
-        (f) =>
-          new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result);
-            reader.readAsDataURL(f);
-          })
-      )
-    ).then((urls) => setAttachedImages((prev) => [...prev, ...urls]));
+    attachCompressedFiles(files);
     e.target.value = "";
+  };
+
+  const onPaste = (e) => {
+    if (modelCaps.vision === false) return;
+    const items = Array.from(e.clipboardData?.items || []);
+    const files = items
+      .filter((it) => it.kind === "file" && it.type.startsWith("image/"))
+      .map((it) => it.getAsFile())
+      .filter(Boolean);
+    if (files.length) {
+      e.preventDefault();
+      attachCompressedFiles(files);
+    }
   };
 
   const toggleSTT = () => {
@@ -690,12 +714,28 @@ export function ChatApp() {
         </button>
         <h1>Sharkie AI Chat-Call</h1>
         <div className="actions">
+          {user && (
+            <span className="user-pill" title={`Masuk sebagai ${user.username}`}>
+              <i className="bi bi-person-circle" aria-hidden="true" />
+              <span>{user.username}</span>
+            </span>
+          )}
           <button className="btn primary" onClick={startCall}>
             <i className="bi bi-telephone-fill" aria-hidden="true" /> Call
           </button>
           <button className="btn" onClick={newConversation}>
             + New
           </button>
+          {onLogout && (
+            <button
+              className="btn"
+              title="Keluar dari akun"
+              aria-label="Keluar"
+              onClick={onLogout}
+            >
+              <i className="bi bi-box-arrow-right" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </header>
 
@@ -1084,12 +1124,25 @@ export function ChatApp() {
                 </div>
               )}
               {attachedImages.map((src, i) => (
-                <img
-                  key={i}
-                  src={src}
-                  alt={`lampiran ${i}`}
-                  onError={(e) => (e.target.style.display = "none")}
-                />
+                <div key={i} className="attached-img-wrap">
+                  <img
+                    src={src}
+                    alt={`lampiran ${i}`}
+                    onError={(e) => (e.target.style.display = "none")}
+                  />
+                  <button
+                    type="button"
+                    className="attached-img-remove"
+                    aria-label={`Hapus lampiran ${i + 1}`}
+                    onClick={() =>
+                      setAttachedImages((prev) =>
+                        prev.filter((_, idx) => idx !== i)
+                      )
+                    }
+                  >
+                    <i className="bi bi-x" aria-hidden="true" />
+                  </button>
+                </div>
               ))}
             </div>
           )}
@@ -1131,6 +1184,7 @@ export function ChatApp() {
               value={input}
               onChange={onInputChange}
               onKeyDown={onKey}
+              onPaste={onPaste}
               placeholder={
               listening
                 ? "Mendengarkan… bicara sekarang"

@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { requireAuth, verifySameOrigin } from "@/lib/auth";
+import { resolveBaseUrl } from "@/lib/url-validation";
 
 /**
  * API BYOK: client mengirim API key + provider config, server meneruskan
@@ -16,16 +18,14 @@ import { NextResponse } from "next/server";
  */
 export const dynamic = "force-dynamic";
 
-const PROVIDERS = {
-  openai: "https://api.openai.com/v1",
-  openrouter: "https://openrouter.ai/api/v1",
-  groq: "https://api.groq.com/openai/v1",
-  mistral: "https://api.mistral.ai/v1",
-  custom: null, // user isi baseUrl
-};
-
 export async function POST(req) {
   try {
+    if (!verifySameOrigin(req)) {
+      return NextResponse.json({ error: "Origin tidak diizinkan." }, { status: 403 });
+    }
+    const { errorResponse } = requireAuth(req);
+    if (errorResponse) return errorResponse;
+
     const body = await req.json();
     const {
       provider,
@@ -45,15 +45,11 @@ export async function POST(req) {
       );
     }
 
-    let base = baseUrl;
-    if (!base) {
-      base = PROVIDERS[provider];
-      if (!base) {
-        return NextResponse.json(
-          { error: "Provider tidak dikenal. Pilih provider atau isi baseUrl." },
-          { status: 400 }
-        );
-      }
+    let base;
+    try {
+      base = resolveBaseUrl(provider, baseUrl);
+    } catch (e) {
+      return NextResponse.json({ error: e.message }, { status: 400 });
     }
 
     const headers = {
@@ -63,8 +59,7 @@ export async function POST(req) {
 
     // OpenRouter butuh header referensi (opsional tapi disarankan)
     if (provider === "openrouter") {
-      headers["HTTP-Referer"] =
-        typeof window !== "undefined" ? window.location.origin : "https://byok-chat.local";
+      headers["HTTP-Referer"] = "https://byok-chat.local";
       headers["X-Title"] = "BYOK Chat AI";
     }
 
@@ -105,9 +100,9 @@ export async function POST(req) {
 
     const data = await res.json();
     return NextResponse.json(data);
-  } catch (err) {
+  } catch {
     return NextResponse.json(
-      { error: `Server error: ${err.message}` },
+      { error: "Terjadi kesalahan saat memproses permintaan chat." },
       { status: 500 }
     );
   }
