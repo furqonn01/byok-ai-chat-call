@@ -6,12 +6,9 @@ import ChatApp from "./chat-app";
 export default function AuthGate() {
   const [checking, setChecking] = useState(true);
   const [user, setUser] = useState(null);
-  const [allowRegister, setAllowRegister] = useState(false);
   const [hasUsers, setHasUsers] = useState(true);
-  const [mode, setMode] = useState("login"); // "login" | "register"
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -23,13 +20,9 @@ export default function AuthGate() {
         const res = await fetch("/api/auth/me", { cache: "no-store" });
         const data = await res.json();
         if (!active) return;
-        const canRegister = data.allowRegister === true;
-        setAllowRegister(canRegister);
         setHasUsers(data.hasUsers !== false);
         if (data.authenticated && data.user) {
           setUser(data.user);
-        } else if (data.hasUsers === false && canRegister) {
-          setMode("register");
         }
       } catch {
         /* tetap di halaman login */
@@ -45,17 +38,9 @@ export default function AuthGate() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
-
-    if (mode === "register" && password !== confirmPassword) {
-      setError("Konfirmasi password tidak cocok.");
-      return;
-    }
-
     setSubmitting(true);
     try {
-      const endpoint =
-        mode === "register" ? "/api/auth/register" : "/api/auth/login";
-      const res = await fetch(endpoint, {
+      const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, password }),
@@ -67,7 +52,6 @@ export default function AuthGate() {
       }
       setUser(data.user);
       setPassword("");
-      setConfirmPassword("");
     } catch {
       setError("Gagal terhubung ke server.");
     } finally {
@@ -83,8 +67,6 @@ export default function AuthGate() {
     }
     setUser(null);
     setPassword("");
-    setConfirmPassword("");
-    setMode("login");
   };
 
   if (checking) {
@@ -102,13 +84,6 @@ export default function AuthGate() {
     return <ChatApp user={user} onLogout={handleLogout} />;
   }
 
-  const pwRules = {
-    length: password.length >= 10,
-    upper: /[A-Z]/.test(password),
-    lower: /[a-z]/.test(password),
-    digit: /[0-9]/.test(password),
-  };
-
   return (
     <div className="auth-screen">
       <div className="auth-card">
@@ -120,38 +95,10 @@ export default function AuthGate() {
           <p>Masuk dengan akun lokal terenkripsi (HttpOnly Session)</p>
         </div>
 
-        {allowRegister && (
-          <div className="auth-tabs" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "login"}
-              className={mode === "login" ? "active" : ""}
-              onClick={() => {
-                setMode("login");
-                setError("");
-              }}
-            >
-              Masuk
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "register"}
-              className={mode === "register" ? "active" : ""}
-              onClick={() => {
-                setMode("register");
-                setError("");
-              }}
-            >
-              Daftar
-            </button>
-          </div>
-        )}
-
-        {!hasUsers && !allowRegister && (
+        {!hasUsers && (
           <div className="hint" style={{ textAlign: "center" }}>
             Akun belum dibuat. Jalankan di terminal:{" "}
+            <code>npm run regis</code> atau{" "}
             <code>npm run setup -- --password=PasswordKuat123</code>
           </div>
         )}
@@ -179,10 +126,8 @@ export default function AuthGate() {
                 type={showPass ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimal 10 karakter"
-                autoComplete={
-                  mode === "register" ? "new-password" : "current-password"
-                }
+                placeholder="Masukkan password"
+                autoComplete="current-password"
                 required
               />
               <button
@@ -201,54 +146,6 @@ export default function AuthGate() {
             </div>
           </div>
 
-          {mode === "register" && (
-            <>
-              <div className="field">
-                <label htmlFor="auth-confirm">Konfirmasi Password</label>
-                <input
-                  id="auth-confirm"
-                  type={showPass ? "text" : "password"}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Ulangi password"
-                  autoComplete="new-password"
-                  required
-                />
-              </div>
-
-              <ul className="auth-pw-rules" aria-label="Syarat password">
-                <li className={pwRules.length ? "ok" : ""}>
-                  <i
-                    className={`bi ${pwRules.length ? "bi-check-circle-fill" : "bi-circle"}`}
-                    aria-hidden="true"
-                  />{" "}
-                  Minimal 10 karakter
-                </li>
-                <li className={pwRules.upper ? "ok" : ""}>
-                  <i
-                    className={`bi ${pwRules.upper ? "bi-check-circle-fill" : "bi-circle"}`}
-                    aria-hidden="true"
-                  />{" "}
-                  Huruf besar (A–Z)
-                </li>
-                <li className={pwRules.lower ? "ok" : ""}>
-                  <i
-                    className={`bi ${pwRules.lower ? "bi-check-circle-fill" : "bi-circle"}`}
-                    aria-hidden="true"
-                  />{" "}
-                  Huruf kecil (a–z)
-                </li>
-                <li className={pwRules.digit ? "ok" : ""}>
-                  <i
-                    className={`bi ${pwRules.digit ? "bi-check-circle-fill" : "bi-circle"}`}
-                    aria-hidden="true"
-                  />{" "}
-                  Angka (0–9)
-                </li>
-              </ul>
-            </>
-          )}
-
           {error && (
             <div className="error-banner auth-error" role="alert">
               <i className="bi bi-exclamation-triangle-fill" aria-hidden="true" />
@@ -263,8 +160,6 @@ export default function AuthGate() {
           >
             {submitting ? (
               <span className="spinner" aria-label="Memproses" />
-            ) : mode === "register" ? (
-              "Buat Akun & Masuk"
             ) : (
               "Masuk"
             )}

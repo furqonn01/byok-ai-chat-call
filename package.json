@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "migrate": "node scripts/migrate.mjs",
-    "setup": "node scripts/install.mjs"
+    "setup": "node scripts/install.mjs",
+    "regis": "node scripts/register.mjs"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",

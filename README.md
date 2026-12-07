@@ -13,7 +13,7 @@ Dibangun dengan Next.js (App Router) + React + SQLite (`node:sqlite`).
 - **Streaming SSE & Smart Scroll**: Balasan muncul per-chunk, mendukung tombol **Salin** & **Ulangi**, serta tidak memaksa scroll turun jika Anda sedang membaca pesan di atas.
 - **Vision & Kompresi Gambar**: Mendukung lampiran file dan paste langsung (`Ctrl+V`) dengan auto-resize/kompresi di browser.
 - **Suara (STT & TTS)**: Input suara (`SpeechRecognition` + fallback Whisper WASM) dan suara balasan (`POST /api/tts` Google TTS + fallback Web Speech API).
-- **Login & Anti-Spam Akun**: Autentikasi cookie `HttpOnly` (`scrypt` + SHA-256 session hash + rate limiting SQLite), dengan registrasi publik dinonaktifkan secara default agar tidak bisa di-spam.
+- **Login Only (Tanpa Registrasi Web)**: Menu daftar di UI dan endpoint `/api/auth/register` dihapus total agar tidak bisa di-spam. Pembuatan akun baru dan reset password hanya bisa dilakukan lewat CLI.
 
 ---
 
@@ -30,7 +30,23 @@ npm run migrate
 
 Perintah `npm run migrate` menjalankan migrasi SQLite (`scripts/migrate.mjs`) secara idempoten pada `dev.db` (tabel `feedbacks`, `users`, `sessions`, `auth_attempts`, `schema_migrations`).
 
-### 2. Buat atau reset password akun utama (`frqnnugroho`) lewat CLI
+### 2. Registrasi akun baru lewat CLI (`npm run regis`)
+
+**Mode interaktif aman (direkomendasikan):**
+
+```bash
+npm run regis
+```
+
+**Atau langsung lewat argumen CLI:**
+
+```bash
+npm run regis -- --username=frqnnugroho --password=PasswordKuat123
+```
+
+*(Atau dengan Node: `node scripts/register.mjs --username=frqnnugroho --password=PasswordKuat123`)*
+
+### 3. Buat atau reset password akun utama (`frqnnugroho`) lewat CLI (`npm run setup`)
 
 **Cara interaktif aman (direkomendasikan agar password tidak masuk history terminal):**
 
@@ -54,7 +70,7 @@ node scripts/install.mjs --username=namauser --password=PasswordKuat123
 
 **Syarat password:** minimal 10 karakter, mengandung huruf besar (`A-Z`), huruf kecil (`a-z`), dan angka (`0-9`). Saat password diperbarui lewat CLI, seluruh sesi lama milik akun tersebut otomatis dicabut.
 
-### 3. Jalankan aplikasi
+### 4. Jalankan aplikasi
 
 ```bash
 npm run dev
@@ -66,7 +82,7 @@ Buka `http://localhost:3000`, login dengan akun `frqnnugroho`, lalu isi API key 
 
 ## Catatan Keamanan
 
-- **Registrasi Publik Ditutup Default**: Untuk mencegah spam pembuatan akun, endpoint `POST /api/auth/register` mengembalikan `403` kecuali environment variable `ALLOW_PUBLIC_REGISTER=true` disetel secara eksplisit.
+- **Registrasi Web Dihapus Total**: Halaman web hanya menampilkan form **Masuk** (menu Daftar dan route `/api/auth/register` sudah dihapus). Akun baru hanya dapat dibuat oleh pemilik server melalui `npm run regis`.
 - **Rate Limiting & Anti-CSRF**: Login dibatasi maksimal 5 percobaan gagal per IP+username dan 15 per IP dalam 15 menit, serta memeriksa kesesuaian `Origin` dan `Host`.
 - **Security Headers**: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, dan `Content-Security-Policy` dikonfigurasi di `next.config.js`.
 - **Lokasi Penyimpanan**:
@@ -80,6 +96,7 @@ Buka `http://localhost:3000`, login dengan akun `frqnnugroho`, lalu isi API key 
 | Path | Peran |
 | --- | --- |
 | `scripts/migrate.mjs` | Migrasi skema SQLite berversi (`npm run migrate`) |
+| `scripts/register.mjs` | CLI registrasi akun baru (`npm run regis`) |
 | `scripts/install.mjs` | CLI installer & reset password akun utama (`npm run setup`) |
 | `lib/auth.js` & `lib/auth-db.js` | Hashing `scrypt`, sesi `HttpOnly`, rate limiter SQLite |
 | `lib/system-prompt.js` | Racikan `systemPrompt` adaptif bahasa |
@@ -91,7 +108,7 @@ Buka `http://localhost:3000`, login dengan akun `frqnnugroho`, lalu isi API key 
 | `components/chat-app.jsx` | UI chat utama, sidebar, komposer, & mode Call |
 | `components/message-item.jsx` | Komponen bubble pesan (`React.memo`) + Salin/Ulangi |
 | `components/markdown-content.jsx` | Renderer Markdown aman + tombol Salin kode + filter `<think>` |
-| `app/api/auth/*` | Endpoint `/api/auth/me`, `login`, `logout`, `register` |
+| `app/api/auth/*` | Endpoint `/api/auth/me`, `login`, `logout` |
 | `app/api/chat/route.js` | Proxy BYOK streaming SSE (terproteksi auth) |
 | `app/api/models/route.js` | `POST /api/models` (API key via body, bukan query URL) |
 | `app/api/tts/route.js` | `POST /api/tts` Google TTS proxy (terproteksi auth) |

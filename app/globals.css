@@ -1927,61 +1927,10 @@ body {
   color: var(--muted);
 }
 
-.auth-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  padding: 4px;
-  background: var(--fill-1);
-  border-radius: 12px;
-}
-
-.auth-tabs button {
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  padding: 7px 10px;
-  border-radius: 9px;
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-
-.auth-tabs button.active {
-  background: var(--panel);
-  color: var(--text);
-  box-shadow: var(--shadow);
-}
-
 .auth-form {
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-.auth-pw-rules {
-  list-style: none;
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: var(--fill-1);
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px 8px;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.auth-pw-rules li {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.auth-pw-rules li.ok {
-  color: var(--success);
 }
 
 .auth-error {
