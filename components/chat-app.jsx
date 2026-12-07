@@ -28,6 +28,10 @@ import {
   trimHistoryToContext,
 } from "@/lib/model-capabilities";
 import { compressImageFile } from "@/lib/image-utils";
+import {
+  buildEffectiveSystemPrompt,
+  getLanguageName,
+} from "@/lib/system-prompt";
 
 const PROVIDERS = [
   { id: "openai", label: "OpenAI" },
@@ -182,8 +186,12 @@ export function ChatApp({ user, onLogout } = {}) {
   // Auto scroll ke bawah
   const activeConversation = conversations.find((c) => c.id === activeId);
   const messages = activeConversation?.messages || [];
+  const effectiveSystemPrompt = buildEffectiveSystemPrompt(
+    settings.systemPrompt,
+    settings.ttsLang
+  );
   const modelCaps = resolveModelCapabilities(settings.model, modelMeta);
-  const estimatedTokens = estimateHistoryTokens(messages, settings.systemPrompt);
+  const estimatedTokens = estimateHistoryTokens(messages, effectiveSystemPrompt);
   const contextUsageRatio = modelCaps.contextWindow
     ? estimatedTokens / modelCaps.contextWindow
     : 0;
@@ -470,7 +478,7 @@ export function ChatApp({ user, onLogout } = {}) {
         : conversations.find((c) => c.id === conversationId);
       const apiMessages = trimHistoryToContext(
         [
-          { role: "system", content: settings.systemPrompt },
+          { role: "system", content: effectiveSystemPrompt },
           ...getHistoryBase(baseConv, newUserMsg),
         ],
         modelCaps.contextWindow
@@ -558,7 +566,7 @@ export function ChatApp({ user, onLogout } = {}) {
 
     const apiMessages = trimHistoryToContext(
       [
-        { role: "system", content: settings.systemPrompt },
+        { role: "system", content: effectiveSystemPrompt },
         ...getHistoryBase(priorConv, lastUser),
       ],
       modelCaps.contextWindow
@@ -600,6 +608,7 @@ export function ChatApp({ user, onLogout } = {}) {
     loading,
     streaming,
     settings,
+    effectiveSystemPrompt,
     modelCaps.contextWindow,
     streamSend,
     speak,
@@ -1084,12 +1093,18 @@ export function ChatApp({ user, onLogout } = {}) {
           )}
 
           <div className="field">
-            <label>System prompt</label>
-            <input
-              type="text"
+            <label htmlFor="system-prompt-input">System prompt</label>
+            <textarea
+              id="system-prompt-input"
+              rows={3}
               value={settings.systemPrompt}
+              placeholder="Tulis peran/gaya asisten singkat, akan otomatis dilengkapi…"
               onChange={(e) => updateSettings({ systemPrompt: e.target.value })}
             />
+            <div className="hint">
+              Otomatis dilengkapi jika singkat &amp; mengikuti bahasa:{" "}
+              <strong>{getLanguageName(settings.ttsLang)}</strong>.
+            </div>
           </div>
 
           <div className="section-title">Konversasi</div>

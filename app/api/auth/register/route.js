@@ -25,6 +25,16 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req) {
   try {
+    if (process.env.ALLOW_PUBLIC_REGISTER !== "true") {
+      return NextResponse.json(
+        {
+          error:
+            "Pendaftaran akun publik dinonaktifkan. Gunakan perintah CLI (npm run setup) untuk mengelola akun.",
+        },
+        { status: 403 }
+      );
+    }
+
     if (!verifySameOrigin(req)) {
       return NextResponse.json({ error: "Origin tidak diizinkan." }, { status: 403 });
     }

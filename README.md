@@ -1,80 +1,97 @@
-# BYOK Chat AI
+# Sharkie AI Chat-Call (BYOK)
 
-Chat AI **Bring-Your-Own-Key** dengan fitur **call** (voice: speech-to-text +
-text-to-speech) dan **vision** (lampirkan gambar).
+Chat AI **Bring-Your-Own-Key** dengan fitur **panggilan suara (Call)**, **vision**, **Markdown renderer**, **auto-detect context & vision**, serta **sistem login terproteksi**.
 
-Dibangun dengan Next.js (App Router) + React.
+Dibangun dengan Next.js (App Router) + React + SQLite (`node:sqlite`).
 
-## Fitur
+## Fitur Utama
 
-- **BYOK**: user input API key sendiri (OpenAI, OpenRouter, Groq, Mistral, atau
-  endpoint OpenAI-compatible custom). Key disimpan di IndexedDB browser,
-  **tidak** melewati server apa pun selain provider tujuan.
-- **Streaming**: balasan AI muncul per-chunk via SSE, bisa dihentikan (Stop).
-- **Model dinamis**: tombol Fetch Models mengambil daftar model dari provider.
-- **Chat**: multi-konversasi, riwayat per tanggal, system prompt.
-- **Responsif**: sidebar jadi drawer di layar ≤760px.
-- **Vision**: lampirkan 1+ gambar; dikirim sebagai `image_url` (format
-  OpenAI-compatible).
-- **STT**: mic → teks (Web Speech API: `SpeechRecognition`).
-- **TTS**: balasan AI → suara (Web Speech API: `speechSynthesis`), pilih voice
-  & rate.
-- **Mode Call**: simulasi telepon hands-free — greeting otomatis, TTS selesai
-  → STT nyala, timer durasi, animasi waveform.
+- **BYOK Lokal (Privasi Penuh)**: API key (OpenAI, OpenRouter, Groq, Mistral, atau endpoint OpenAI-compatible custom) disimpan **hanya di IndexedDB browser**—**tidak pernah** disimpan di database server (`dev.db`).
+- **Auto-Detect Context & Vision**: Membaca kapasitas context window & dukungan vision dari metadata `/models` provider (dengan fallback nama model), otomatis memangkas riwayat pesan lama agar tidak melebihi batas context.
+- **System Prompt Adaptif Bahasa**: Instruksi singkat pada `System prompt` otomatis dilengkapi dan diarahkan agar AI membalas sesuai bahasa yang dipilih (`Indonesia`, `English`, `Filipino`).
+- **Markdown & Filter Penalaran**: Merender heading, list, kode (dengan tombol Salin), serta menyaring tag penalaran internal seperti `<think>...</think>` dan `</think>`.
+- **Streaming SSE & Smart Scroll**: Balasan muncul per-chunk, mendukung tombol **Salin** & **Ulangi**, serta tidak memaksa scroll turun jika Anda sedang membaca pesan di atas.
+- **Vision & Kompresi Gambar**: Mendukung lampiran file dan paste langsung (`Ctrl+V`) dengan auto-resize/kompresi di browser.
+- **Suara (STT & TTS)**: Input suara (`SpeechRecognition` + fallback Whisper WASM) dan suara balasan (`POST /api/tts` Google TTS + fallback Web Speech API).
+- **Login & Anti-Spam Akun**: Autentikasi cookie `HttpOnly` (`scrypt` + SHA-256 session hash + rate limiting SQLite), dengan registrasi publik dinonaktifkan secara default agar tidak bisa di-spam.
 
-## Menjalankan
+---
+
+## Instalasi, Migrasi & Akun Utama (`frqnnugroho`)
+
+> Membutuhkan **Node.js 22+** (karena menggunakan modul bawaan `node:sqlite`).
+
+### 1. Install dependensi & jalankan migrasi database
 
 ```bash
 npm install
+npm run migrate
+```
+
+Perintah `npm run migrate` menjalankan migrasi SQLite (`scripts/migrate.mjs`) secara idempoten pada `dev.db` (tabel `feedbacks`, `users`, `sessions`, `auth_attempts`, `schema_migrations`).
+
+### 2. Buat atau reset password akun utama (`frqnnugroho`) lewat CLI
+
+**Cara interaktif aman (direkomendasikan agar password tidak masuk history terminal):**
+
+```bash
+npm run setup
+```
+
+**Atau langsung lewat argumen CLI:**
+
+```bash
+npm run setup -- --password=PasswordKuat123
+```
+
+*(Atau langsung dengan Node: `node scripts/install.mjs --password=PasswordKuat123`)*
+
+Jika ingin mengelola username lain:
+
+```bash
+node scripts/install.mjs --username=namauser --password=PasswordKuat123
+```
+
+**Syarat password:** minimal 10 karakter, mengandung huruf besar (`A-Z`), huruf kecil (`a-z`), dan angka (`0-9`). Saat password diperbarui lewat CLI, seluruh sesi lama milik akun tersebut otomatis dicabut.
+
+### 3. Jalankan aplikasi
+
+```bash
 npm run dev
 ```
 
-Buka http://localhost:3000, isi API key di panel kiri, pilih provider & model,
-lalu chat / mic / Call.
+Buka `http://localhost:3000`, login dengan akun `frqnnugroho`, lalu isi API key BYOK Anda di panel pengaturan kiri.
 
-> STT/TTS butuh browser dengan Web Speech API: Chrome, Edge, atau Safari.
-> Mic butuh izin akses.
+---
 
-## Struktur
+## Catatan Keamanan
+
+- **Registrasi Publik Ditutup Default**: Untuk mencegah spam pembuatan akun, endpoint `POST /api/auth/register` mengembalikan `403` kecuali environment variable `ALLOW_PUBLIC_REGISTER=true` disetel secara eksplisit.
+- **Rate Limiting & Anti-CSRF**: Login dibatasi maksimal 5 percobaan gagal per IP+username dan 15 per IP dalam 15 menit, serta memeriksa kesesuaian `Origin` dan `Host`.
+- **Security Headers**: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, dan `Content-Security-Policy` dikonfigurasi di `next.config.js`.
+- **Lokasi Penyimpanan**:
+  - `dev.db` (SQLite server): hanya menyimpan akun (`username`, `passwordHash` scrypt, `role`), hash token sesi, log percobaan login, dan umpan balik.
+  - IndexedDB browser: menyimpan API key BYOK, pengaturan chat, dan riwayat percakapan Anda.
+
+---
+
+## Struktur Proyek
 
 | Path | Peran |
 | --- | --- |
-| `app/page.jsx` | Halaman utama (shell) |
-| `app/layout.jsx` | Root layout |
-| `components/chat-app.jsx` | UI chat + sidebar + komposer |
-| `components/call-modal.jsx` | UI mode Call |
-| `lib/use-speech-recognition.js` | Hook STT |
-| `lib/use-speech-synthesis.js` | Hook TTS |
-| `lib/db.js` | Skema IndexedDB (Dexie) |
-| `lib/persistence.js` | Simpan/muat konversasi & settings |
-| `lib/feedback-db.js` | Tabel SQLite `feedbacks` |
-| `app/api/chat/route.js` | Proxy BYOK → provider (API key user) |
-| `app/api/models/route.js` | Ambil daftar model provider |
-| `app/api/feedback/route.js` | Simpan & baca umpan balik |
-| `app/globals.css` | Styling |
-
-## API Proxy
-
-`POST /api/chat` meneruskan ke provider yang dipilih:
-
-```json
-{
-  "provider": "openai",
-  "baseUrl": "https://api.contoh.com/v1",
-  "apiKey": "sk-...",
-  "model": "gpt-4o-mini",
-  "messages": [{ "role": "user", "content": "Halo" }],
-  "temperature": 0.7,
-  "stream": false
-}
-```
-
-Provider default: `openai`, `openrouter`, `groq`, `mistral`, atau `custom`
-(isi `baseUrl`).
-
-## Catatan
-
-- Vision memakai format `image_url` (base64 data URL dari file) — kompatibel
-  dengan OpenAI / OpenRouter / Groq model vision.
-- TTS memakai `speechSynthesis` bawaan browser (offline, tanpa API key).
-- STT memakai `SpeechRecognition` bawaan browser (Chrome/Edge/Safari).
+| `scripts/migrate.mjs` | Migrasi skema SQLite berversi (`npm run migrate`) |
+| `scripts/install.mjs` | CLI installer & reset password akun utama (`npm run setup`) |
+| `lib/auth.js` & `lib/auth-db.js` | Hashing `scrypt`, sesi `HttpOnly`, rate limiter SQLite |
+| `lib/system-prompt.js` | Racikan `systemPrompt` adaptif bahasa |
+| `lib/model-capabilities.js` | Deteksi context window, vision, & auto-trim riwayat |
+| `lib/url-validation.js` | Normalisasi `baseUrl` & proteksi SSRF metadata |
+| `lib/image-utils.js` | Kompresi & resize gambar di browser |
+| `lib/persistence.js` | Simpan/muat konversasi & settings di IndexedDB (debounced) |
+| `components/auth-gate.jsx` | Gerbang login sebelum masuk ke aplikasi |
+| `components/chat-app.jsx` | UI chat utama, sidebar, komposer, & mode Call |
+| `components/message-item.jsx` | Komponen bubble pesan (`React.memo`) + Salin/Ulangi |
+| `components/markdown-content.jsx` | Renderer Markdown aman + tombol Salin kode + filter `<think>` |
+| `app/api/auth/*` | Endpoint `/api/auth/me`, `login`, `logout`, `register` |
+| `app/api/chat/route.js` | Proxy BYOK streaming SSE (terproteksi auth) |
+| `app/api/models/route.js` | `POST /api/models` (API key via body, bukan query URL) |
+| `app/api/tts/route.js` | `POST /api/tts` Google TTS proxy (terproteksi auth) |

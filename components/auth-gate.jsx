@@ -6,6 +6,8 @@ import ChatApp from "./chat-app";
 export default function AuthGate() {
   const [checking, setChecking] = useState(true);
   const [user, setUser] = useState(null);
+  const [allowRegister, setAllowRegister] = useState(false);
+  const [hasUsers, setHasUsers] = useState(true);
   const [mode, setMode] = useState("login"); // "login" | "register"
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -21,9 +23,12 @@ export default function AuthGate() {
         const res = await fetch("/api/auth/me", { cache: "no-store" });
         const data = await res.json();
         if (!active) return;
+        const canRegister = data.allowRegister === true;
+        setAllowRegister(canRegister);
+        setHasUsers(data.hasUsers !== false);
         if (data.authenticated && data.user) {
           setUser(data.user);
-        } else if (data.hasUsers === false) {
+        } else if (data.hasUsers === false && canRegister) {
           setMode("register");
         }
       } catch {
@@ -115,32 +120,41 @@ export default function AuthGate() {
           <p>Masuk dengan akun lokal terenkripsi (HttpOnly Session)</p>
         </div>
 
-        <div className="auth-tabs" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "login"}
-            className={mode === "login" ? "active" : ""}
-            onClick={() => {
-              setMode("login");
-              setError("");
-            }}
-          >
-            Masuk
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "register"}
-            className={mode === "register" ? "active" : ""}
-            onClick={() => {
-              setMode("register");
-              setError("");
-            }}
-          >
-            Daftar
-          </button>
-        </div>
+        {allowRegister && (
+          <div className="auth-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "login"}
+              className={mode === "login" ? "active" : ""}
+              onClick={() => {
+                setMode("login");
+                setError("");
+              }}
+            >
+              Masuk
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "register"}
+              className={mode === "register" ? "active" : ""}
+              onClick={() => {
+                setMode("register");
+                setError("");
+              }}
+            >
+              Daftar
+            </button>
+          </div>
+        )}
+
+        {!hasUsers && !allowRegister && (
+          <div className="hint" style={{ textAlign: "center" }}>
+            Akun belum dibuat. Jalankan di terminal:{" "}
+            <code>npm run setup -- --password=PasswordKuat123</code>
+          </div>
+        )}
 
         <form className="auth-form" onSubmit={handleSubmit}>
           <div className="field">
@@ -150,7 +164,7 @@ export default function AuthGate() {
               type="text"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="nama.pengguna"
+              placeholder="frqnnugroho"
               autoComplete="username"
               required
               autoFocus

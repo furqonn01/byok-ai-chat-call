@@ -12,6 +12,7 @@ export async function GET(req) {
       authenticated: Boolean(user),
       user: user || null,
       hasUsers,
+      allowRegister: process.env.ALLOW_PUBLIC_REGISTER === "true",
     });
   } catch {
     return NextResponse.json(
