@@ -17,7 +17,7 @@ import {
 import CallModal from "./call-modal";
 import IosSelect from "./ios-select";
 import ModelCombobox from "./model-combobox";
-import MarkdownContent from "./markdown-content";
+import MessageItem from "./message-item";
 import { TTS_LANGS, STT_LANGS } from "@/lib/speech-langs";
 import { prefetchWhisper } from "@/lib/whisper-client";
 import { stripThinking } from "@/lib/strip-markdown";
@@ -82,7 +82,9 @@ export function ChatApp({ user, onLogout } = {}) {
   const [rating, setRating] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
   const fileInputRef = useRef(null);
+  const messagesRef = useRef(null);
   const messagesEndRef = useRef(null);
+  const shouldAutoScrollRef = useRef(true);
   const abortRef = useRef(null);
   const textareaRef = useRef(null);
 
@@ -186,8 +188,20 @@ export function ChatApp({ user, onLogout } = {}) {
     ? estimatedTokens / modelCaps.contextWindow
     : 0;
 
+  const handleMessagesScroll = useCallback(() => {
+    const el = messagesRef.current;
+    if (!el) return;
+    shouldAutoScrollRef.current =
+      el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  }, []);
+
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    shouldAutoScrollRef.current = true;
+  }, [activeId]);
+
+  useEffect(() => {
+    if (!shouldAutoScrollRef.current) return;
+    messagesEndRef.current?.scrollIntoView({ behavior: streaming ? "auto" : "smooth" });
   }, [messages.length, streaming]);
 
   const updateSettings = (patch) => {
@@ -333,7 +347,26 @@ export function ChatApp({ user, onLogout } = {}) {
         if (payload === "[DONE]") continue;
         try {
           const chunk = JSON.parse(payload);
-          const delta = chunk.choices?.[0]?.delta?.content || "";
+          const deltaObj = chunk.choices?.[0]?.delta;
+          const reasoningDelta =
+            deltaObj?.reasoning_content || deltaObj?.reasoning || "";
+          const delta = deltaObj?.content || "";
+          if (reasoningDelta && !full) {
+            setConversations((prev) =>
+              prev.map((c) => {
+                if (c.id !== conversationId) return c;
+                const last = c.messages[c.messages.length - 1];
+                if (last?.thinking) return c;
+                return {
+                  ...c,
+                  messages: [
+                    ...c.messages.slice(0, -1),
+                    { role: "assistant", content: "", thinking: true },
+                  ],
+                };
+              })
+            );
+          }
           if (delta) {
             full += delta;
             const snapshot = full;
@@ -344,7 +377,7 @@ export function ChatApp({ user, onLogout } = {}) {
                       ...c,
                       messages: [
                         ...c.messages.slice(0, -1),
-                        { role: "assistant", content: snapshot },
+                        { role: "assistant", content: snapshot, thinking: false },
                       ],
                     }
                   : c
@@ -429,6 +462,7 @@ export function ChatApp({ user, onLogout } = {}) {
       setInput("");
       setAttachedImages([]);
       if (textareaRef.current) textareaRef.current.style.height = "auto";
+      shouldAutoScrollRef.current = true;
       setLoading(true);
 
       const baseConv = isNew
@@ -476,8 +510,100 @@ export function ChatApp({ user, onLogout } = {}) {
         setLoading(false);
       }
     },
-    [activeId, conversations, loading, streaming, settings, speak, streamSend]
+    [
+      activeId,
+      conversations,
+      loading,
+      streaming,
+      settings,
+      modelCaps.contextWindow,
+      speak,
+      streamSend,
+    ]
   );
+
+  // Buat ulang balasan terakhir asisten
+  const regenerateLast = useCallback(async () => {
+    if (loading || streaming || !activeId) return;
+    const conv = conversations.find((c) => c.id === activeId);
+    if (!conv || !conv.messages.length) return;
+
+    const trimmed = [...conv.messages];
+    while (
+      trimmed.length > 0 &&
+      trimmed[trimmed.length - 1].role !== "user"
+    ) {
+      trimmed.pop();
+    }
+    if (!trimmed.length) return;
+
+    const lastUser = trimmed[trimmed.length - 1];
+    const priorConv = { ...conv, messages: trimmed.slice(0, -1) };
+
+    setError(null);
+    shouldAutoScrollRef.current = true;
+    setLoading(true);
+
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === activeId
+          ? {
+              ...c,
+              updatedAt: Date.now(),
+              messages: [...trimmed, { role: "assistant", content: "" }],
+            }
+          : c
+      )
+    );
+
+    const apiMessages = trimHistoryToContext(
+      [
+        { role: "system", content: settings.systemPrompt },
+        ...getHistoryBase(priorConv, lastUser),
+      ],
+      modelCaps.contextWindow
+    );
+
+    try {
+      const reply = await streamSend(activeId, apiMessages);
+      if (settings.autoSpeak && reply) {
+        speak(reply, {
+          voiceURI: settings.voiceURI,
+          rate: settings.speechRate,
+          lang: settings.ttsLang,
+        });
+      }
+    } catch (err) {
+      if (err.name !== "AbortError") {
+        setError(err.message);
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === activeId
+              ? {
+                  ...c,
+                  messages: [
+                    ...c.messages.slice(0, -1),
+                    { role: "error", content: err.message },
+                  ],
+                }
+              : c
+          )
+        );
+      }
+    } finally {
+      setStreaming(false);
+      setLoading(false);
+    }
+  }, [
+    activeId,
+    conversations,
+    loading,
+    streaming,
+    settings,
+    modelCaps.contextWindow,
+    streamSend,
+    speak,
+  ]);
 
   const stopStreaming = () => abortRef.current?.abort();
 
@@ -1053,7 +1179,7 @@ export function ChatApp({ user, onLogout } = {}) {
         </aside>
 
         <section className="main">
-          <div className="messages">
+          <div className="messages" ref={messagesRef} onScroll={handleMessagesScroll}>
             {messages.length === 0 ? (
               <div className="empty-state">
                 <div className="big">
@@ -1066,28 +1192,20 @@ export function ChatApp({ user, onLogout } = {}) {
               </div>
             ) : (
               messages.map((m, i) => (
-                <div
+                <MessageItem
                   key={i}
-                  className={`message ${
-                    m.role === "user" ? "user" : m.role === "error" ? "error" : "assistant"
-                  }${messages[i + 1]?.role === m.role && m.role !== "error" ? " grouped" : ""}`}
-                >
-                  {m.images?.length > 0 && (
-                    <div>
-                      {m.images.map((src, j) => (
-                        <img key={j} src={src} alt={`lampiran ${j}`} />
-                      ))}
-                    </div>
-                  )}
-                  {m.role === "assistant" ? (
-                    <MarkdownContent
-                      text={m.content}
-                      streaming={i === messages.length - 1 && isStreamingLastAssistant}
-                    />
-                  ) : (
-                    m.content
-                  )}
-                </div>
+                  message={m}
+                  grouped={
+                    messages[i + 1]?.role === m.role && m.role !== "error"
+                  }
+                  isLastAssistant={
+                    m.role === "assistant" && i === messages.length - 1
+                  }
+                  isStreaming={
+                    i === messages.length - 1 && isStreamingLastAssistant
+                  }
+                  onRegenerate={regenerateLast}
+                />
               ))
             )}
             {loading && <div className="typing">AI sedang mengetik…</div>}

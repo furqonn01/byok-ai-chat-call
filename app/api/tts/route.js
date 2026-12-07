@@ -8,7 +8,7 @@
  * Fallback client: bila route ini gagal, hook memakai Web Speech API.
  */
 
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, verifySameOrigin } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -53,14 +53,8 @@ async function fetchChunk(text, lang) {
   return Buffer.from(await res.arrayBuffer());
 }
 
-export async function GET(req) {
-  const { errorResponse } = requireAuth(req);
-  if (errorResponse) return errorResponse;
-
-  const { searchParams } = new URL(req.url);
-  const text = (searchParams.get("text") || "").trim();
-  const lang = searchParams.get("lang") || "id";
-
+async function synthesizeResponse(rawText, lang = "id") {
+  const text = String(rawText || "").trim();
   if (!text) {
     return new Response(JSON.stringify({ error: "text wajib diisi" }), {
       status: 400,
@@ -82,7 +76,7 @@ export async function GET(req) {
       headers: {
         "Content-Type": "audio/mpeg",
         "Content-Length": String(audio.length),
-        "Cache-Control": "public, max-age=86400",
+        "Cache-Control": "private, max-age=86400",
       },
     });
   } catch (e) {
@@ -91,4 +85,35 @@ export async function GET(req) {
       headers: { "Content-Type": "application/json" },
     });
   }
+}
+
+export async function GET(req) {
+  const { errorResponse } = requireAuth(req);
+  if (errorResponse) return errorResponse;
+
+  const { searchParams } = new URL(req.url);
+  const text = searchParams.get("text") || "";
+  const lang = searchParams.get("lang") || "id";
+  return synthesizeResponse(text, lang);
+}
+
+export async function POST(req) {
+  if (!verifySameOrigin(req)) {
+    return new Response(JSON.stringify({ error: "Origin tidak diizinkan." }), {
+      status: 403,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+  const { errorResponse } = requireAuth(req);
+  if (errorResponse) return errorResponse;
+
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object") {
+    return new Response(JSON.stringify({ error: "Payload tidak valid." }), {
+      status: 400,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  return synthesizeResponse(body.text || "", body.lang || "id");
 }

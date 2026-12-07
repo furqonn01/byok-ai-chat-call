@@ -528,6 +528,73 @@ body {
   font-size: 13px;
 }
 
+.md-code-wrap {
+  margin: 6px 0 8px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 65%, var(--panel));
+}
+
+.md-code-wrap:last-child {
+  margin-bottom: 0;
+}
+
+.md-code-wrap pre.md-code-block {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.md-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  font-size: 11px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--fill-1) 60%, transparent);
+}
+
+.md-code-lang {
+  text-transform: lowercase;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.md-code-copy,
+.msg-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+  transition: background 0.15s, color 0.15s;
+}
+
+.msg-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .md-code-copy:hover,
+  .msg-action-btn:hover {
+    background: var(--fill-1);
+    color: var(--text);
+  }
+}
+
 .typing {
   align-self: flex-start;
   color: var(--muted);

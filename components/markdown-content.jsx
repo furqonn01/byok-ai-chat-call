@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { stripThinking } from "@/lib/strip-markdown";
 
 const INLINE_RE =
@@ -150,12 +150,53 @@ function renderTextBlocks(segment, keyPrefix, isLastSegment, streaming) {
   return { nodes, hasCursorTarget: isLastSegment && nodes.length > 0 && (paraLines.length === 0 && listItems.length === 0) };
 }
 
-export default function MarkdownContent({ text = "", streaming = false }) {
+function CodeBlock({ lang = "", code = "" }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      /* clipboard tidak tersedia */
+    }
+  };
+
+  return (
+    <div className="md-code-wrap">
+      <div className="md-code-header">
+        <span className="md-code-lang">{lang || "code"}</span>
+        <button
+          type="button"
+          className="md-code-copy"
+          onClick={handleCopy}
+          aria-label="Salin kode"
+        >
+          <i
+            className={`bi ${copied ? "bi-check2" : "bi-clipboard"}`}
+            aria-hidden="true"
+          />
+          <span>{copied ? "Tersalin" : "Salin"}</span>
+        </button>
+      </div>
+      <pre className="md-code-block">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+}
+
+export default function MarkdownContent({
+  text = "",
+  streaming = false,
+  thinking = false,
+}) {
   const raw = String(text || "").replace(/\r\n/g, "\n");
   const normalized = stripThinking(raw);
 
   if (!normalized) {
-    if (streaming && /<(think|thought|reasoning)>/i.test(raw)) {
+    if (streaming && (thinking || /<(think|thought|reasoning)>/i.test(raw))) {
       return (
         <div className="md-content">
           <span className="thinking-indicator">Sedang berpikir…</span>
@@ -172,7 +213,7 @@ export default function MarkdownContent({ text = "", streaming = false }) {
 
   // Pisahkan fenced code blocks (termasuk yang belum tertutup saat streaming)
   const segments = [];
-  const fenceRe = /```[^\n]*\n?([\s\S]*?)(?:```|$)/g;
+  const fenceRe = /```([^\n`]*)\n?([\s\S]*?)(?:```|$)/g;
   let lastIndex = 0;
   let match;
 
@@ -180,7 +221,11 @@ export default function MarkdownContent({ text = "", streaming = false }) {
     if (match.index > lastIndex) {
       segments.push({ type: "text", value: normalized.slice(lastIndex, match.index) });
     }
-    segments.push({ type: "code", value: match[1].replace(/\n$/, "") });
+    segments.push({
+      type: "code",
+      lang: (match[1] || "").trim(),
+      value: match[2].replace(/\n$/, ""),
+    });
     lastIndex = fenceRe.lastIndex;
   }
   if (lastIndex < normalized.length) {
@@ -196,9 +241,11 @@ export default function MarkdownContent({ text = "", streaming = false }) {
         const isLast = i === segments.length - 1;
         if (seg.type === "code") {
           return (
-            <pre key={`seg-${i}`} className="md-code-block">
-              <code>{seg.value}</code>
-            </pre>
+            <CodeBlock
+              key={`seg-${i}`}
+              lang={seg.lang}
+              code={seg.value}
+            />
           );
         }
         const { nodes } = renderTextBlocks(seg.value, `seg-${i}`, isLast, streaming);
