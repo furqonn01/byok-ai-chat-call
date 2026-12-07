@@ -454,6 +454,74 @@ body {
   color: var(--accent);
 }
 
+.md-content {
+  white-space: normal;
+}
+
+.md-content p {
+  margin: 0 0 8px;
+}
+
+.md-content p:last-child {
+  margin-bottom: 0;
+}
+
+.md-content strong {
+  font-weight: 600;
+}
+
+.md-content .md-heading {
+  font-weight: 600;
+  margin: 8px 0 4px;
+}
+
+.md-content .md-heading:first-child {
+  margin-top: 0;
+}
+
+.md-content ul,
+.md-content ol {
+  margin: 4px 0 8px;
+  padding-left: 20px;
+}
+
+.md-content ul:last-child,
+.md-content ol:last-child {
+  margin-bottom: 0;
+}
+
+.md-content li {
+  margin: 2px 0;
+}
+
+.md-content code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  background: var(--fill-1);
+  padding: 1px 5px;
+  border-radius: 6px;
+}
+
+.md-content pre.md-code-block {
+  margin: 6px 0 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 65%, var(--panel));
+  border: 1px solid var(--border);
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.md-content pre.md-code-block:last-child {
+  margin-bottom: 0;
+}
+
+.md-content pre.md-code-block code {
+  background: transparent;
+  padding: 0;
+  font-size: 13px;
+}
+
 .typing {
   align-self: flex-start;
   color: var(--muted);

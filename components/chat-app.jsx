@@ -17,6 +17,7 @@ import {
 import CallModal from "./call-modal";
 import IosSelect from "./ios-select";
 import ModelCombobox from "./model-combobox";
+import MarkdownContent from "./markdown-content";
 import { TTS_LANGS, STT_LANGS } from "@/lib/speech-langs";
 import { prefetchWhisper } from "@/lib/whisper-client";
 
@@ -950,10 +951,14 @@ export function ChatApp() {
                       ))}
                     </div>
                   )}
-                  {m.content}
-                  {i === messages.length - 1 &&
-                    isStreamingLastAssistant &&
-                    <span className="stream-cursor" />}
+                  {m.role === "assistant" ? (
+                    <MarkdownContent
+                      text={m.content}
+                      streaming={i === messages.length - 1 && isStreamingLastAssistant}
+                    />
+                  ) : (
+                    m.content
+                  )}
                 </div>
               ))
             )}

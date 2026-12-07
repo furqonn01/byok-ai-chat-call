@@ -1,5 +1,7 @@
 "use client";
 
+import { stripMarkdown } from "@/lib/strip-markdown";
+
 /**
  * Mode "Call": tampilan panggilan (presentational).
  * Seluruh loop (greeting → TTS → STT → kirim → TTS) dikendalikan parent.
@@ -25,7 +27,7 @@ export default function CallModal({
 
   const mm = String(Math.floor(seconds / 60)).padStart(2, "0");
   const ss = String(seconds % 60).padStart(2, "0");
-  const caption = interim || lastText;
+  const caption = stripMarkdown(interim || lastText);
 
   return (
     <div
