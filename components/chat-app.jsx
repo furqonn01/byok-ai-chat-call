@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useSpeechRecognition } from "@/lib/use-speech-recognition";
@@ -641,7 +641,7 @@ export function ChatApp() {
     streaming && messages.length > 0 && messages[messages.length - 1].role === "assistant";
 
   return (
-    <div className="app">
+    <div className="chat-shell">
       <header className="header">
         <button
           className="btn menu-toggle"
@@ -662,7 +662,7 @@ export function ChatApp() {
         </div>
       </header>
 
-      <div className="body">
+      <div className="chat-body">
         {sidebarOpen && (
           <div
             className="sidebar-backdrop show"
